@@ -3122,6 +3122,10 @@ describe("tls.Server secure-context options", () => {
     const ca1 = keys("ca1-cert.pem");
     const ca2 = keys("ca2-cert.pem");
     const revokesAgent3 = keys("ca2-crl-agent3.pem");
+    it.if(process.versions.boringssl === "google")("rejects unsupported certificate revocation lists", () => {
+      expect(() => tls.createSecureContext({ ca: ca2, crl: revokesAgent3 })).toThrow(/UNSUPPORTED_CERTIFICATE/);
+      expect(() => tls.createSecureContext({ ca: ca2 })).not.toThrow();
+    });
     const mtls = { ...identity, ca: ca2, requestCert: true, rejectUnauthorized: false };
     const accepted = { authorized: true, authorizationError: null };
     const unknownIssuer = { authorized: false, authorizationError: "UNABLE_TO_VERIFY_LEAF_SIGNATURE" };
@@ -4147,6 +4151,18 @@ describe("key/cert arrays", () => {
   const thirdRsa = { key: read("agent3-key.pem"), cert: read("agent3-cert.pem") };
   const both = { key: [rsa.key, ec.key], cert: [rsa.cert, ec.cert] };
 
+  it.if(process.versions.boringssl === "google")(
+    "rejects multiple credentials without signature preference inheritance",
+    () => {
+      expect(() => tls.createSecureContext({ ...both, sigalgs: "rsa_pss_rsae_sha256" })).toThrow(
+        /UNSUPPORTED_CERTIFICATE/,
+      );
+      // A context created without sigalgs can inherit restrictions from an SNI callback's server.
+      expect(() => tls.createSecureContext(both)).toThrow(/UNSUPPORTED_CERTIFICATE/);
+      expect(() => tls.createSecureContext(rsa)).not.toThrow();
+    },
+  );
+
   /** "<CN of the leaf>/<certificates sent>", or the error code. */
   function served(port: number, options: tls.ConnectionOptions) {
     const { promise, resolve } = Promise.withResolvers<string>();
@@ -4197,10 +4213,11 @@ describe("key/cert arrays", () => {
   const refused = "ERR_SSL_SSLV3_ALERT_HANDSHAKE_FAILURE";
 
   function settingKeyCert(options: tls.SecureContextOptions): tls.TlsOptions {
-    const context = tls.createSecureContext(options);
+    // A rejected identity must fail its own case, not prevent unrelated TLS tests from loading.
+    let context: tls.SecureContext | undefined;
     return {
       ALPNCallback(this: TLSSocket) {
-        this.setKeyCert(context);
+        this.setKeyCert((context ??= tls.createSecureContext(options)));
         return "a";
       },
     };
@@ -4734,7 +4751,7 @@ describe("key/cert arrays", () => {
       ],
       [
         "in the pfx array of a secureContext",
-        { secureContext: tls.createSecureContext({ pfx }) },
+        () => ({ secureContext: tls.createSecureContext({ pfx }) }),
         "ca6: authorized",
         "ca4: authorized",
       ],
@@ -4751,7 +4768,8 @@ describe("key/cert arrays", () => {
         "ca4: authorized",
       ],
       ["nowhere", { key, cert: [rsaLeaf, ecLeaf] }, undefined, undefined],
-    ] as const)("%s", async (_, options, ecdsa, rsa) => {
+    ] as const)("%s", async (_, fixture, ecdsa, rsa) => {
+      const options = typeof fixture === "function" ? fixture() : fixture;
       using server = await listen(
         "secureContext" in options
           ? net.createServer(
@@ -7208,6 +7226,23 @@ describe("pskCallback", () => {
       { pskCallback: (hint: string) => (names.push(hint), { psk: key, identity: name }) },
     );
     expect({ seen, names }).toEqual({ seen: completed, names: [name || null, name] });
+  });
+
+  it.if(process.versions.boringssl === "google")("validates Google's PSK limits before negotiation", async () => {
+    const key = Buffer.alloc(256, 7);
+    const seen = await handshake(
+      listening,
+      { pskCallback: () => key },
+      { pskCallback: () => ({ psk: key, identity: text(128) }) },
+    );
+    expect(seen).toEqual(completed);
+    for (const answer of [
+      { psk: Buffer.alloc(257), identity: "a" },
+      { psk, identity: text(129) },
+    ]) {
+      const failed = await handshake(listening, {}, { pskCallback: () => answer });
+      expect(failed.client).toEqual(["ERR_INVALID_ARG_VALUE"]);
+    }
   });
 
   it.each([

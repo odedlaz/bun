@@ -43,6 +43,32 @@ using us_ssl_ctx_ptr = us_unique_ptr<SSL_CTX, SSL_CTX_free>;
 inline void us_x509_stack_free(STACK_OF(X509) *certs) { sk_X509_pop_free(certs, X509_free); }
 using us_x509_stack_ptr = us_unique_ptr<STACK_OF(X509), us_x509_stack_free>;
 
+#ifdef BUN_GOOGLE_BORINGSSL
+#include <openssl/pool.h>
+// The fork indexes trust roots lazily. Google parses them when loading the set.
+struct us_cert_entry {
+  us_unique_ptr<CRYPTO_BUFFER, CRYPTO_BUFFER_free> der;
+  us_unique_ptr<X509, X509_free> cert;
+};
+using X509_LAZY_CERT_SET = std::vector<us_cert_entry>;
+extern "C" X509_LAZY_CERT_SET *X509_LAZY_CERT_SET_new(CRYPTO_BUFFER *const *certs, size_t count);
+inline void X509_LAZY_CERT_SET_free(X509_LAZY_CERT_SET *set) { delete set; }
+inline size_t X509_LAZY_CERT_SET_num(const X509_LAZY_CERT_SET *set) { return set->size(); }
+inline const CRYPTO_BUFFER *X509_LAZY_CERT_SET_get0_der(const X509_LAZY_CERT_SET *set, size_t i) {
+  return (*set)[i].der.get();
+}
+inline X509 *X509_LAZY_CERT_SET_get0(const X509_LAZY_CERT_SET *set, size_t i) { return (*set)[i].cert.get(); }
+inline int X509_LAZY_CERT_SET_get0_subject(const X509_LAZY_CERT_SET *set, size_t i, const uint8_t **out, size_t *len) {
+  return X509_NAME_get0_der(X509_get_subject_name(X509_LAZY_CERT_SET_get0(set, i)), out, len);
+}
+inline int X509_STORE_add_lazy_cert_set(X509_STORE *store, const X509_LAZY_CERT_SET *set) {
+  for (const auto &entry : *set) {
+    if (!X509_STORE_add_cert(store, entry.cert.get())) return 0;
+  }
+  return 1;
+}
+#endif
+
 STACK_OF(X509) *us_get_root_extra_cert_instances();
 X509_LAZY_CERT_SET *us_get_bundled_root_cert_set();
 

@@ -322,6 +322,11 @@ impl CryptoHasher {
     pub(crate) fn get_algorithms() -> impl IntoIterator<Item = impl AsRef<[u8]>> {
         evp::ALL
             .iter()
+            .filter(|algorithm| {
+                !cfg!(bun_external_boringssl)
+                    || algorithm.md().is_some()
+                    || CryptoHasherZig::supports(**algorithm)
+            })
             .map(|algorithm| algorithm.tag_cstr().to_bytes())
     }
 
@@ -539,6 +544,18 @@ macro_rules! for_each_zig_algo {
 }
 
 impl CryptoHasherZig {
+    fn supports(algorithm: evp::Algorithm) -> bool {
+        macro_rules! arm {
+            ($ty:ty) => {
+                if algorithm == <$ty as ZigHashAlgo>::ALGORITHM {
+                    return true;
+                }
+            };
+        }
+        for_each_zig_algo!(arm);
+        false
+    }
+
     /// How many bytes of `out` it wrote. `None` when `algorithm` is not one of these.
     fn hash_by_name(algorithm: &[u8], input: &[u8], out: &mut evp::Digest) -> Option<usize> {
         let algorithm = evp::lookup_ignore_case(algorithm)?;

@@ -555,8 +555,8 @@ declare global {
 }
 
 // BoringSSL's PSK_MAX_PSK_LEN and PSK_MAX_IDENTITY_LEN.
-const kMaxPskBytes = 512;
-const kMaxPskIdentityBytes = 256;
+const kMaxPskBytes = $cpp("node_crypto_binding.cpp", "maxPskBytes") as number;
+const kMaxPskIdentityBytes = $cpp("node_crypto_binding.cpp", "maxPskIdentityBytes") as number;
 
 function validatePskIdentity(identity: string) {
   validateStringWithoutNullBytes(identity, "identity");

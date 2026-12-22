@@ -119,7 +119,8 @@ export const boringssl: Dependency = {
     return spec;
   },
 
-  provides: () => ({
+  provides: cfg => ({
+    defines: cfg.boringsslApi === "google" ? ["BUN_GOOGLE_BORINGSSL"] : [],
     libs: [],
     includes: ["include"],
   }),

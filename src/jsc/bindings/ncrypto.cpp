@@ -33,6 +33,29 @@
         nullptr)
 #endif
 
+#ifdef BUN_GOOGLE_BORINGSSL
+// The Rust and Node bindings share these optional fork entry points.
+extern "C" const EVP_MD* EVP_ripemd160() { return nullptr; }
+extern "C" const EVP_MD* EVP_sha512_224() { return nullptr; }
+extern "C" const EVP_MD* EVP_sha3_224() { return nullptr; }
+extern "C" const EVP_MD* EVP_blake2b512() { return nullptr; }
+
+// Match crypto/evp/scrypt.cc without running the expensive KDF on the JS thread.
+extern "C" int EVP_PBE_validate_scrypt_params(const char*, size_t, const uint8_t*, size_t,
+    uint64_t n, uint64_t r, uint64_t p, size_t maxMemory, uint8_t*, size_t)
+{
+    if (!r || !p || p > ((1ULL << 30) - 1) / r || n < 2 || (n & (n - 1)) || n > (1ULL << 32) || (r < 4 && n >= (1ULL << (16 * r)))) {
+        OPENSSL_PUT_ERROR(EVP, EVP_R_INVALID_PARAMETERS);
+        return 0;
+    }
+    if (n + p + 1 > (maxMemory ? maxMemory : 65 * 1024 * 1024) / (128 * r)) {
+        OPENSSL_PUT_ERROR(EVP, EVP_R_MEMORY_LIMIT_EXCEEDED);
+        return 0;
+    }
+    return 1;
+}
+#endif
+
 namespace ncrypto {
 namespace {
 using BignumCtxPointer = DeleteFnPtr<BN_CTX, BN_CTX_free>;
@@ -1691,7 +1714,17 @@ static constexpr DigestName digestNames[] = {
 
 std::span<const DigestName> getDigestNames()
 {
+#ifdef BUN_GOOGLE_BORINGSSL
+    // Filter once, preserving Node's order and all aliases of each available digest.
+    static const auto available = [] {
+        std::array<DigestName, std::size(digestNames)> names {};
+        auto end = std::copy_if(std::begin(digestNames), std::end(digestNames), names.begin(), [](auto& entry) { return entry.digest(); });
+        return std::pair { names, static_cast<size_t>(end - names.begin()) };
+    }();
+    return { available.first.data(), available.second };
+#else
     return digestNames;
+#endif
 }
 
 static const EVP_MD* findDigestByName(const WTF::StringView name)

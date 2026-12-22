@@ -480,6 +480,7 @@ const configFlags: { [K in keyof Required<PartialConfig>]: ConfigFlagKind<NonNul
   ci: "boolean",
   buildkite: "boolean",
   webkit: "string",
+  boringsslApi: "string",
   localDeps: "string",
   packageManager: "string",
   buildDir: "string",
@@ -683,7 +684,9 @@ Options:
                                   webkit (prebuilt|local),
                                   local-deps (name=path[,name=path] — build from a local
                                   checkout, or use boringssl:prebuilt=path to link
-                                  the pinned fork with Bun’s patches and build flags),
+                                  prebuilt BoringSSL),
+                                  boringssl-api (bun with matching patches and build flags
+                                  by default, or experimental google on Linux x64 glibc),
                                   package-manager (bun|npm, installs the
                                   package.json files the build needs),
                                   buildDir, mode (full|codegen),

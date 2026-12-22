@@ -7,6 +7,9 @@
 
 namespace Bun {
 
+JSC::JSValue maxPskBytes(Zig::GlobalObject*);
+JSC::JSValue maxPskIdentityBytes(Zig::GlobalObject*);
+
 JSC::JSValue createNodeCryptoBinding(Zig::GlobalObject* globalObject);
 
 } // namespace Bun
