@@ -24,6 +24,7 @@
 #include <time.h>
 #include <atomic>
 #include <string>
+#include <string_view>
 #include <utility>
 #ifndef _WIN32
 #include <pthread.h>
@@ -1339,6 +1340,18 @@ static int us_x509_store_ctx_common_name_error(X509_STORE_CTX *ctx) {
  * which says whether to go on. Without one, as in quic.cpp and node:quic, this returns 0 as it would. */
 static int us_x509_verify_chain(X509_STORE_CTX *ctx) {
   int ok = X509_verify_cert(ctx);
+#ifdef BUN_EXTERNAL_BORINGSSL
+  // Match the fork's check_lone_untrusted_leaf diagnostic after a callback
+  // has continued verification. Never change whether the chain was accepted.
+  if (ok && X509_STORE_CTX_get_error(ctx) == X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY &&
+      sk_X509_num(X509_STORE_CTX_get0_chain(ctx)) == 1 &&
+      !(X509_VERIFY_PARAM_get_flags(X509_STORE_CTX_get0_param(ctx)) & X509_V_FLAG_PARTIAL_CHAIN)) {
+    X509 *leaf = X509_STORE_CTX_get0_cert(ctx);
+    if (X509_check_issued(leaf, leaf) != X509_V_OK) {
+      X509_STORE_CTX_set_error(ctx, X509_V_ERR_UNABLE_TO_VERIFY_LEAF_SIGNATURE);
+    }
+  }
+#endif
   int error = us_x509_store_ctx_blocked_key_error(ctx);
   if (error == X509_V_OK && ok) error = us_x509_store_ctx_common_name_error(ctx);
   if (error == X509_V_OK) return ok;
@@ -1461,6 +1474,22 @@ static_assert(sizeof(us_bun_socket_context_options_t) == 176 &&
                   offsetof(us_bun_socket_context_options_t, crl) == 136 &&
                   offsetof(us_bun_socket_context_options_t, ca_is_default) == 168,
               "Mismatching BunSocketContextOptions in SocketContext.rs");
+
+#ifdef BUN_EXTERNAL_BORINGSSL
+// The policy setter replaces any existing list. Only let an explicit list
+// narrow Google's fips202205::kSigAlgs, never silently widen the user's list.
+static bool us_fips_signature_list(std::string_view list) {
+  for (;;) {
+    auto end = list.find(':');
+    auto name = list.substr(0, end);
+    if (name != "rsa_pkcs1_sha256" && name != "rsa_pkcs1_sha384" && name != "rsa_pkcs1_sha512" &&
+        name != "rsa_pss_rsae_sha256" && name != "rsa_pss_rsae_sha384" && name != "rsa_pss_rsae_sha512" &&
+        name != "ecdsa_secp256r1_sha256" && name != "ecdsa_secp384r1_sha384") return false;
+    if (end == std::string_view::npos) return true;
+    list.remove_prefix(end + 1);
+  }
+}
+#endif
 
 /* Exported for quic.cpp (lsquic configures ALPN/transport-params on the SSL_CTX
  * directly) and as the body of us_ssl_ctx_from_options. */
@@ -1685,8 +1714,16 @@ SSL_CTX *us_ssl_ctx_build_raw(struct us_bun_socket_context_options_t options,
   }
 
 #ifdef BUN_EXTERNAL_BORINGSSL
-  // Apply after the connection defaults, which also set groups and signature algorithms.
-  if (FIPS_mode() && !SSL_CTX_set_compliance_policy(ssl_context.get(), ssl_compliance_policy_fips_202205)) return NULL;
+  if (FIPS_mode()) {
+    // Do not silently replace explicit cipher or curve restrictions.
+    if (options.ssl_ciphers || options.ecdh_curve) {
+      *err = options.ssl_ciphers ? CREATE_BUN_SOCKET_ERROR_INVALID_CIPHERS : CREATE_BUN_SOCKET_ERROR_INVALID_ECDH_CURVE;
+      return NULL;
+    }
+    if (!SSL_CTX_set_compliance_policy(ssl_context.get(), ssl_compliance_policy_fips_202205)) return NULL;
+    if (options.sigalgs && (!us_fips_signature_list(options.sigalgs) ||
+                            !SSL_CTX_set1_sigalgs_list(ssl_context.get(), options.sigalgs))) return NULL;
+  }
 #endif
 
   /* Surface resumable sessions through the new-session callback the way Node

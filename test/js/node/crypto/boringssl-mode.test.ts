@@ -36,19 +36,30 @@ test.if(fips === 1)("rejects legacy digests, alternate hash implementations and 
   }
   expect(() => crypto.pbkdf2Sync("password", "salt", 1, 16, "md5")).toThrow();
   expect(() => crypto.scryptSync("password", "salt", 16)).toThrow(/FIPS/);
+  expect(() => crypto.scrypt("password", "salt", 16, () => {})).toThrow(/FIPS/);
+  const params = { message: "password", nonce: "12345678", parallelism: 1, tagLength: 16, memory: 8, passes: 1 };
+  expect(() => (crypto as any).argon2Sync("argon2id", params)).toThrow(/FIPS/);
   expect(() => Bun.password.hashSync("password")).toThrow(/FIPS/);
   expect(() => Bun.password.verifySync("password", "invalid")).toThrow(/FIPS/);
 });
 
 test.if(fips === 1)("Bun hash APIs use the same digest restrictions", () => {
-  for (const name of ["md5", "sha1", "blake2s256", "sha3-224", "shake128"]) {
+  for (const name of ["md5", "sha1", "blake2s256", "sha3-224", "shake128"] as const) {
     expect(Bun.CryptoHasher.algorithms).not.toContain(name);
-    expect(() => new Bun.CryptoHasher(name as Bun.SupportedCryptoAlgorithms)).toThrow();
-    expect(() => Bun.CryptoHasher.hash(name as Bun.SupportedCryptoAlgorithms, "abc")).toThrow();
+    expect(() => new Bun.CryptoHasher(name)).toThrow();
+    expect(() => Bun.CryptoHasher.hash(name, "abc")).toThrow();
   }
   expect(() => new Bun.MD5()).toThrow(/FIPS/);
   expect(() => Bun.MD5.hash("abc")).toThrow(/FIPS/);
   for (const name of Bun.CryptoHasher.algorithms) {
     expect(Bun.CryptoHasher.hash(name, "abc", "hex")).toBe(crypto.hash(name, "abc"));
+  }
+});
+
+test.if(fips === 0)("ordinary builds retain MD5 and validate scrypt before scheduling work", () => {
+  expect(crypto.hash("md5", "abc")).toBe("900150983cd24fb0d6963f7d28e17f72");
+  expect(crypto.scryptSync("", "", 16, { N: 16, r: 1, p: 1 }).toString("hex")).toBe("77d6576238657b203b19ca42c18a0497");
+  for (const options of [{ N: 3 }, { N: 65536, r: 1 }, { r: 1 << 29, p: 2 }, { N: 16, maxmem: 64 }]) {
+    expect(() => crypto.scrypt("password", "salt", 16, options, () => {})).toThrow(/Invalid scrypt params/);
   }
 });
