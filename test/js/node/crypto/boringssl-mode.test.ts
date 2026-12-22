@@ -63,3 +63,15 @@ test.if(fips === 0)("ordinary builds retain MD5 and validate scrypt before sched
     expect(() => crypto.scrypt("password", "salt", 16, options, () => {})).toThrow(/Invalid scrypt params/);
   }
 });
+
+test.if(fips === 1)("the cipher list, aliases and numeric IDs follow the same policy", () => {
+  for (const name of crypto.getCiphers()) expect(name).toMatch(/^aes-(128|192|256)-(cbc|ctr|gcm)$/i);
+  for (const name of ["RC4", "des-cbc", "des3", "rc2-cbc", "aes-128-ecb"]) {
+    expect(crypto.getCipherInfo(name)).toBeUndefined();
+  }
+  // BoringSSL's NID_rc4, NID_des_cbc and NID_des_ede3_cbc.
+  for (const nid of [5, 31, 44]) expect(crypto.getCipherInfo(nid)).toBeUndefined();
+  expect(() => crypto.createCipheriv("rc4", Buffer.alloc(16), null)).toThrow();
+  expect(() => crypto.createDecipheriv("des-cbc", Buffer.alloc(8), Buffer.alloc(8))).toThrow();
+  expect(crypto.getCipherInfo("aes-128-gcm")?.keyLength).toBe(16);
+});

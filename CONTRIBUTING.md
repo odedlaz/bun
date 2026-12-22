@@ -186,7 +186,7 @@ build/external/bun-debug test test/js/node/crypto/boringssl-mode.test.ts test/js
 
 Expect `external 1`. To test a regular external build, omit both `-DFIPS=1` and `--require-boringssl-fips=true` and use fresh build directories. Expect `external 0`. Keeping the requirement with a regular library must stop Bun before JavaScript runs.
 
-The requirement checks the linked library's `FIPS_mode()` at startup. `crypto.getFips()` reports that same value. `crypto.setFips()` cannot switch modes. External builds parse trust anchors eagerly and lack some fork-specific digests and TLS extensions. In FIPS mode the public hash APIs allow a subset of SHA-2 and SHA-3, scrypt and Argon2 are unavailable, and `Bun.password` is disabled. Socket contexts use Google's May 2022 TLS policy and reject custom cipher and curve lists.
+The requirement checks the linked library's `FIPS_mode()` at startup. `crypto.getFips()` reports that same value. `crypto.setFips()` cannot switch modes. External builds parse trust anchors eagerly and lack some fork-specific digests and TLS extensions. In FIPS mode the public hash APIs allow a subset of SHA-2 and SHA-3, scrypt and Argon2 are unavailable, and `Bun.password` is disabled. Node cipher selection is limited to AES-CBC, AES-CTR and AES-GCM. Socket contexts use Google's May 2022 TLS policy and reject custom cipher and curve lists.
 
 This is experimental integration support. The example uses Google's update stream. The mode check does not verify a certificate, the operating environment, or the approved use of every cryptographic service. Web Crypto, QUIC, database authentication and native add-ons need separate evaluation before deployment.
 

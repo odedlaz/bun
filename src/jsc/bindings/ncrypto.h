@@ -1260,6 +1260,7 @@ Buffer<char> ExportChallenge(const char* input, size_t length);
 // KDF
 
 const EVP_MD* getDigestByName(const WTF::StringView name);
+bool isCipherAvailable(const EVP_CIPHER* cipher);
 const EVP_CIPHER* getCipherByName(const WTF::StringView name);
 
 // Not upstream.

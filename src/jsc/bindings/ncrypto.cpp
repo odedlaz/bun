@@ -1778,12 +1778,37 @@ static const EVP_MD* findDigestByName(const WTF::StringView name)
     return EVP_get_digestbyname(nameUtf8->legacyCStringPointer());
 }
 
+// Check the resolved cipher so aliases and numeric IDs cannot bypass the list.
+bool isCipherAvailable(const EVP_CIPHER* cipher)
+{
+#ifdef BUN_EXTERNAL_BORINGSSL
+    if (cipher && isFipsEnabled()) {
+        switch (EVP_CIPHER_nid(cipher)) {
+        case NID_aes_128_cbc:
+        case NID_aes_192_cbc:
+        case NID_aes_256_cbc:
+        case NID_aes_128_ctr:
+        case NID_aes_192_ctr:
+        case NID_aes_256_ctr:
+        case NID_aes_128_gcm:
+        case NID_aes_192_gcm:
+        case NID_aes_256_gcm:
+            return true;
+        default:
+            return false;
+        }
+    }
+#endif
+    return cipher != nullptr;
+}
+
 const EVP_CIPHER* getCipherByName(const WTF::StringView name)
 {
     auto nameUtf8 = tryMakeUTF8CString(name);
     if (!nameUtf8) [[unlikely]]
         return nullptr;
-    return EVP_get_cipherbyname(nameUtf8->legacyCStringPointer());
+    auto* cipher = EVP_get_cipherbyname(nameUtf8->legacyCStringPointer());
+    return isCipherAvailable(cipher) ? cipher : nullptr;
 }
 
 bool checkHkdfLength(const Digest& md, size_t length)
@@ -2727,7 +2752,8 @@ const Cipher Cipher::FromName(WTF::StringView name)
 
 const Cipher Cipher::FromNid(int nid)
 {
-    return Cipher(EVP_get_cipherbynid(nid));
+    auto* cipher = EVP_get_cipherbynid(nid);
+    return Cipher(isCipherAvailable(cipher) ? cipher : nullptr);
 }
 
 const Cipher Cipher::FromCtx(const CipherCtxPointer& ctx)

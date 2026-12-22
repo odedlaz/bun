@@ -135,6 +135,8 @@ JSC_DEFINE_HOST_FUNCTION(jsGetCiphers, (JSC::JSGlobalObject * lexicalGlobalObjec
     };
 
     auto callback = [](const EVP_CIPHER* cipher, const char* name, const char* /*unused*/, void* arg) {
+        if (!ncrypto::isCipherAvailable(cipher))
+            return;
         auto* ctx = static_cast<CipherPushContext*>(arg);
         RETURN_IF_EXCEPTION(ctx->scope, );
         auto cipherStr = JSC::jsString(ctx->vm, String::fromUTF8(name));
