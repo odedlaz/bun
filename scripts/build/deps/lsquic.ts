@@ -259,7 +259,7 @@ export const lsquic: Dependency = {
   fetchDeps: ["lsqpack", "boringssl"],
 
   build: cfg => {
-    const boringssl = depSourceDir(cfg, "boringssl");
+    const boringssl = cfg.boringsslRoot ?? depSourceDir(cfg, "boringssl");
     const lsqpackSrc = depSourceDir(cfg, "lsqpack");
     const spec: DirectBuild = {
       kind: "direct",

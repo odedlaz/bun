@@ -11,7 +11,7 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { generateBuildOptionsRs } from "../../scripts/build/buildOptionsRs.ts";
 import { cxx } from "../../scripts/build/compile.ts";
 import { resolveConfig, type Config, type PartialConfig, type Toolchain } from "../../scripts/build/config.ts";
-import { allDeps } from "../../scripts/build/deps/index.ts";
+import { allDeps, boringssl, lsquic } from "../../scripts/build/deps/index.ts";
 import { lsqpack } from "../../scripts/build/deps/lsqpack.ts";
 import {
   jscPrograms,
@@ -83,6 +83,34 @@ const linux = (partial: PartialConfig): Config =>
     { os: "linux", arch: "x64", abi: "gnu", buildType: "Debug", linuxSysroot: "/fake/linux-sysroot", ...partial },
     mockToolchain(),
   );
+
+describe("external BoringSSL", () => {
+  test("links the supplied archives and uses the same headers for QUIC", () => {
+    using dir = tempDir("boringssl-root", {
+      "include/openssl/ssl.h": "",
+      "lib/libssl.a": "",
+      "lib/libcrypto.a": "",
+      "lib/libdecrepit.a": "",
+    });
+    const root = String(dir);
+    const cfg = linux({ boringsslRoot: root });
+    const n = new Graph({ buildDir: cfg.buildDir });
+    registerAllRules(n, cfg);
+    const result = resolveDep(n, cfg, boringssl, new Map())!;
+    expect(result.objects).toEqual([]);
+    expect(result.libs).toEqual(["ssl", "decrepit", "crypto"].map(name => join(root, "lib", `lib${name}.a`)));
+    expect(result.includes).toEqual([join(root, "include")]);
+    const quic = lsquic.build(cfg);
+    if (quic.kind !== "direct") throw new Error(quic.kind);
+    expect(quic.includes).toContain(join(root, "include"));
+    expect(boringssl.source(linux({})).kind).toBe("github-archive");
+  });
+
+  test("never falls back to the bundled library for a missing installation", () => {
+    using dir = tempDir("boringssl-missing", {});
+    expect(() => boringssl.build(linux({ boringsslRoot: String(dir) }))).toThrow("include/openssl/ssl.h");
+  });
+});
 
 describe("which builds compile WebKit", () => {
   test("only the -local profiles; CI and the defaults link the prebuilt", () => {
