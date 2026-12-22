@@ -39,3 +39,16 @@ test.if(fips === 1)("rejects legacy digests, alternate hash implementations and 
   expect(() => Bun.password.hashSync("password")).toThrow(/FIPS/);
   expect(() => Bun.password.verifySync("password", "invalid")).toThrow(/FIPS/);
 });
+
+test.if(fips === 1)("Bun hash APIs use the same digest restrictions", () => {
+  for (const name of ["md5", "sha1", "blake2s256", "sha3-224", "shake128"]) {
+    expect(Bun.CryptoHasher.algorithms).not.toContain(name);
+    expect(() => new Bun.CryptoHasher(name as Bun.SupportedCryptoAlgorithms)).toThrow();
+    expect(() => Bun.CryptoHasher.hash(name as Bun.SupportedCryptoAlgorithms, "abc")).toThrow();
+  }
+  expect(() => new Bun.MD5()).toThrow(/FIPS/);
+  expect(() => Bun.MD5.hash("abc")).toThrow(/FIPS/);
+  for (const name of Bun.CryptoHasher.algorithms) {
+    expect(Bun.CryptoHasher.hash(name, "abc", "hex")).toBe(crypto.hash(name, "abc"));
+  }
+});

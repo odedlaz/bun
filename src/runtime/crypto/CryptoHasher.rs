@@ -322,6 +322,7 @@ impl CryptoHasher {
     pub(crate) fn get_algorithms() -> impl IntoIterator<Item = impl AsRef<[u8]>> {
         evp::ALL
             .iter()
+            .filter(|algorithm| evp::available(**algorithm))
             .map(|algorithm| algorithm.tag_cstr().to_bytes())
     }
 
@@ -653,18 +654,29 @@ fn already_digested<'a>(heap: &JsHeap<'a>, name: &str, to: &str) -> bindgen::Err
 }
 
 macro_rules! static_hasher {
-    ($name:ident) => {
+    ($name:ident, $algorithm:ident) => {
         pub(crate) struct $name {
             hashing: hashers::$name,
             digested: bool,
         }
 
         impl $name {
-            pub(crate) fn constructor() -> Self {
-                Self {
+            fn check_support<'a>(heap: &JsHeap<'a>) -> bindgen::Result<'a, ()> {
+                if !evp::available(evp::Algorithm::$algorithm) {
+                    return Err(heap.error_with_code(
+                        ErrorCode::CRYPTO_UNSUPPORTED_OPERATION,
+                        format_args!("{} is unavailable in FIPS mode", stringify!($name)),
+                    ));
+                }
+                Ok(())
+            }
+
+            pub(crate) fn constructor<'a>(heap: &JsHeap<'a>) -> bindgen::Result<'a, Self> {
+                Self::check_support(heap)?;
+                Ok(Self {
                     hashing: hashers::$name::init(),
                     digested: false,
-                }
+                })
             }
 
             pub(crate) fn get_byte_length(&self) -> u32 {
@@ -710,6 +722,7 @@ macro_rules! static_hasher {
                 input: &'a [u8],
                 output: Option<DigestOutput<'a>>,
             ) -> bindgen::Result<'a, JsLocal<'a>> {
+                Self::check_support(heap)?;
                 let mut digest = [0; hashers::$name::DIGEST];
                 hashers::$name::hash(input, &mut digest);
                 finish_with(heap, output, JsHeap::create_uint8_array, &digest)
@@ -718,14 +731,14 @@ macro_rules! static_hasher {
     };
 }
 
-static_hasher!(MD4);
-static_hasher!(MD5);
-static_hasher!(SHA1);
-static_hasher!(SHA224);
-static_hasher!(SHA256);
-static_hasher!(SHA384);
-static_hasher!(SHA512);
-static_hasher!(SHA512_256);
+static_hasher!(MD4, Md4);
+static_hasher!(MD5, Md5);
+static_hasher!(SHA1, Sha1);
+static_hasher!(SHA224, Sha224);
+static_hasher!(SHA256, Sha256);
+static_hasher!(SHA384, Sha384);
+static_hasher!(SHA512, Sha512);
+static_hasher!(SHA512_256, Sha512_256);
 
 pub(crate) fn sha<'a>(
     heap: &JsHeap<'a>,

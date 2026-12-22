@@ -67,7 +67,7 @@ const hash = { ...method, args: { input, output: DigestOutput.optional }, return
 const staticHasher = (name: string) =>
   b.class({
     rustPath: `crate::crypto::crypto_hasher::${name}`,
-    construct: {},
+    construct: method,
     proto: {
       byteLength: { getter: b.u32 },
       digest: digestOf("Uint8Array"),

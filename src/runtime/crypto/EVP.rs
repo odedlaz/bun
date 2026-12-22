@@ -124,9 +124,38 @@ bun_core::comptime_string_map! {
     };
 }
 
+/// Only the JS-facing hash APIs use this list. Protocol-internal uses (for
+/// example the WebSocket handshake) have their own requirements.
+pub(crate) fn available(algorithm: Algorithm) -> bool {
+    if !cfg!(bun_external_boringssl) {
+        return true;
+    }
+    if boringssl::FIPS_mode() == 1 {
+        return matches!(
+            algorithm,
+            Algorithm::Sha224
+                | Algorithm::Sha256
+                | Algorithm::Sha384
+                | Algorithm::Sha512
+                | Algorithm::Sha512_256
+                | Algorithm::Sha3_256
+                | Algorithm::Sha3_384
+                | Algorithm::Sha3_512
+        );
+    }
+    // SHA3-224 also has a Rust implementation outside BoringSSL.
+    !matches!(
+        algorithm,
+        Algorithm::Blake2b512 | Algorithm::Ripemd160 | Algorithm::Sha512_224
+    )
+}
+
 /// ASCII-case-insensitive name → `Algorithm`.
 pub(crate) fn lookup_ignore_case(bytes: &[u8]) -> Option<Algorithm> {
-    ALGORITHM_MAP.get_ascii_case_insensitive(bytes).copied()
+    ALGORITHM_MAP
+        .get_ascii_case_insensitive(bytes)
+        .copied()
+        .filter(|a| available(*a))
 }
 
 impl EVP {
