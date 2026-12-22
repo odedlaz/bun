@@ -530,10 +530,12 @@ const buntls = Symbol.for("::buntls::");
 const kNativeSecureContextCtor = Symbol.for("::buntlsnativesecurecontextctor::");
 const kUpgradeServerTLS = Symbol.for("::bunUpgradeServerTLS::");
 
+// Avoid loading all of node:crypto to pick a digest for session IDs.
+const sessionIdHash = (process.binding("config") as { fipsMode: boolean }).fipsMode ? "sha256" : "sha1";
+
 // The default of a server in Node: https://github.com/nodejs/node/blob/v26.3.0/lib/internal/tls/wrap.js#L1423-L1518
 function defaultSessionIdContext() {
-  const hash = require("node:crypto").getFips() ? "sha256" : "sha1";
-  const digest = Bun.CryptoHasher.hash(hash, ArrayPrototypeJoin.$call(process.argv, " "), "hex");
+  const digest = Bun.CryptoHasher.hash(sessionIdHash, ArrayPrototypeJoin.$call(process.argv, " "), "hex");
   return StringPrototypeSlice.$call(digest, 0, 32);
 }
 
