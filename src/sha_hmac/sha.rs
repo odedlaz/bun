@@ -7,11 +7,13 @@ use bun_boringssl_sys as boringssl_sys;
 
 /// The `bun_boringssl_sys` symbols this crate calls.
 pub(crate) mod ffi {
+    #[cfg(not(bun_external_boringssl))]
+    pub(crate) use bun_boringssl_sys::{EVP_blake2b512, EVP_ripemd160, EVP_sha3_224, EVP_sha512_224};
     pub(crate) use bun_boringssl_sys::{
         EVP_Digest, EVP_DigestFinal, EVP_DigestInit, EVP_DigestUpdate, EVP_MD, EVP_MD_CTX,
-        EVP_MD_CTX_cleanup, EVP_blake2b256, EVP_blake2b512, EVP_md4, EVP_md5, EVP_ripemd160,
-        EVP_sha1, EVP_sha3_224, EVP_sha3_256, EVP_sha3_384, EVP_sha3_512, EVP_sha224, EVP_sha256,
-        EVP_sha384, EVP_sha512, EVP_sha512_224, EVP_sha512_256, HMAC,
+        EVP_MD_CTX_cleanup, EVP_blake2b256, EVP_md4, EVP_md5,
+        EVP_sha1, EVP_sha3_256, EVP_sha3_384, EVP_sha3_512, EVP_sha224, EVP_sha256,
+        EVP_sha384, EVP_sha512, EVP_sha512_256, HMAC,
     };
 
     /// `#define EVP_MAX_MD_SIZE 64` — SHA-512 is the longest digest. Re-typed
@@ -218,17 +220,21 @@ pub mod evp {
             // singleton (never NULL for the ones listed here).
             match self {
                 Algorithm::Blake2b256 => Some(ffi::EVP_blake2b256()),
+                #[cfg(not(bun_external_boringssl))]
                 Algorithm::Blake2b512 => Some(ffi::EVP_blake2b512()),
                 Algorithm::Md4 => Some(ffi::EVP_md4()),
                 Algorithm::Md5 => Some(ffi::EVP_md5()),
+                #[cfg(not(bun_external_boringssl))]
                 Algorithm::Ripemd160 => Some(ffi::EVP_ripemd160()),
                 Algorithm::Sha1 => Some(ffi::EVP_sha1()),
                 Algorithm::Sha224 => Some(ffi::EVP_sha224()),
                 Algorithm::Sha256 => Some(ffi::EVP_sha256()),
                 Algorithm::Sha384 => Some(ffi::EVP_sha384()),
                 Algorithm::Sha512 => Some(ffi::EVP_sha512()),
+                #[cfg(not(bun_external_boringssl))]
                 Algorithm::Sha512_224 => Some(ffi::EVP_sha512_224()),
                 Algorithm::Sha512_256 => Some(ffi::EVP_sha512_256()),
+                #[cfg(not(bun_external_boringssl))]
                 Algorithm::Sha3_224 => Some(ffi::EVP_sha3_224()),
                 Algorithm::Sha3_256 => Some(ffi::EVP_sha3_256()),
                 Algorithm::Sha3_384 => Some(ffi::EVP_sha3_384()),

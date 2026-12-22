@@ -10,6 +10,70 @@
 #include <vector>
 #include "./default_ciphers.h"
 
+#ifdef BUN_EXTERNAL_BORINGSSL
+#include <openssl/pool.h>
+
+struct X509_LAZY_CERT_SET {
+  struct Entry {
+    us_unique_ptr<CRYPTO_BUFFER, CRYPTO_BUFFER_free> der;
+    us_unique_ptr<X509, X509_free> cert;
+  };
+  std::vector<Entry> entries;
+
+  bool append(CRYPTO_BUFFER *owned) {
+    Entry entry;
+    entry.der.reset(owned);
+    if (!owned) return false;
+    entry.cert.reset(X509_parse_from_buffer(owned));
+    if (!entry.cert) return false;
+    entries.push_back(std::move(entry));
+    return true;
+  }
+};
+
+extern "C" int X509_LAZY_CERT_SET_can_index(const uint8_t *der, size_t len) {
+  us_unique_ptr<X509, X509_free> cert{d2i_X509(nullptr, &der, len)};
+  if (!cert) ERR_clear_error();
+  return cert != nullptr;
+}
+
+extern "C" X509_LAZY_CERT_SET *X509_LAZY_CERT_SET_new(CRYPTO_BUFFER *const *certs, size_t count) {
+  auto set = std::make_unique<X509_LAZY_CERT_SET>();
+  set->entries.reserve(count);
+  for (size_t i = 0; i < count; i++) {
+    if (!set->append(CRYPTO_BUFFER_dup_ref(certs[i]))) return nullptr;
+  }
+  return set.release();
+}
+
+static X509_LAZY_CERT_SET *X509_LAZY_CERT_SET_new_static(const uint8_t *const *certs, const size_t *lens, size_t count) {
+  auto set = std::make_unique<X509_LAZY_CERT_SET>();
+  set->entries.reserve(count);
+  for (size_t i = 0; i < count; i++) {
+    if (!set->append(CRYPTO_BUFFER_new_from_static_data_unsafe(certs[i], lens[i], nullptr))) return nullptr;
+  }
+  return set.release();
+}
+
+void X509_LAZY_CERT_SET_free(X509_LAZY_CERT_SET *set) { delete set; }
+size_t X509_LAZY_CERT_SET_num(const X509_LAZY_CERT_SET *set) { return set->entries.size(); }
+const CRYPTO_BUFFER *X509_LAZY_CERT_SET_get0_der(const X509_LAZY_CERT_SET *set, size_t i) {
+  return set->entries[i].der.get();
+}
+static X509 *X509_LAZY_CERT_SET_get0(const X509_LAZY_CERT_SET *set, size_t i) {
+  return set->entries[i].cert.get();
+}
+int X509_LAZY_CERT_SET_get0_subject(const X509_LAZY_CERT_SET *set, size_t i, const uint8_t **out, size_t *len) {
+  return X509_NAME_get0_der(X509_get_subject_name(X509_LAZY_CERT_SET_get0(set, i)), out, len);
+}
+int X509_STORE_add_lazy_cert_set(X509_STORE *store, X509_LAZY_CERT_SET *set) {
+  for (const auto &entry : set->entries) {
+    if (!X509_STORE_add_cert(store, entry.cert.get())) return 0;
+  }
+  return 1;
+}
+#endif
+
 // System-specific includes for certificate loading
 #include "./root_certs_platform.h"
 #ifdef _WIN32
@@ -303,7 +367,9 @@ static X509_STORE *us_new_store_of_loaded_roots() {
   if (store == NULL) {
     return NULL;
   }
+#ifdef X509_V_FLAG_IGNORE_EXPIRED_TRUST_ANCHORS
   X509_STORE_set_flags(store.get(), X509_V_FLAG_IGNORE_EXPIRED_TRUST_ANCHORS);
+#endif
   us_default_ca_sources_t sources = Bun__defaultCASources();
 
   // https://github.com/nodejs/node/blob/v26.3.0/src/crypto/crypto_context.cc#L1099

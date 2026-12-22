@@ -1626,22 +1626,30 @@ const EVP_MD* getDigestByName(const WTF::StringView name)
 // to work in pbkdf2() and hkdf() too, so SHAKE and BLAKE2s, which only createHash() and hash() have, are not here.
 static constexpr DigestName digestNames[] = {
     { "RSA-MD5"_s, EVP_md5 },
+#ifndef BUN_EXTERNAL_BORINGSSL
     { "RSA-RIPEMD160"_s, EVP_ripemd160 },
+#endif
     { "RSA-SHA1"_s, EVP_sha1 },
     { "RSA-SHA1-2"_s, EVP_sha1 },
     { "RSA-SHA224"_s, EVP_sha224 },
     { "RSA-SHA256"_s, EVP_sha256 },
+#ifndef BUN_EXTERNAL_BORINGSSL
     { "RSA-SHA3-224"_s, EVP_sha3_224 },
+#endif
     { "RSA-SHA3-256"_s, EVP_sha3_256 },
     { "RSA-SHA3-384"_s, EVP_sha3_384 },
     { "RSA-SHA3-512"_s, EVP_sha3_512 },
     { "RSA-SHA384"_s, EVP_sha384 },
     { "RSA-SHA512"_s, EVP_sha512 },
+#ifndef BUN_EXTERNAL_BORINGSSL
     { "RSA-SHA512/224"_s, EVP_sha512_224 },
+#endif
     { "RSA-SHA512/256"_s, EVP_sha512_256 },
+#ifndef BUN_EXTERNAL_BORINGSSL
     { "blake2b-512"_s, EVP_blake2b512 },
     { "blake2b512"_s, EVP_blake2b512 },
     { "id-rsassa-pkcs1-v1_5-with-sha3-224"_s, EVP_sha3_224 },
+#endif
     { "id-rsassa-pkcs1-v1_5-with-sha3-256"_s, EVP_sha3_256 },
     { "id-rsassa-pkcs1-v1_5-with-sha3-384"_s, EVP_sha3_384 },
     { "id-rsassa-pkcs1-v1_5-with-sha3-512"_s, EVP_sha3_512 },
@@ -1649,17 +1657,21 @@ static constexpr DigestName digestNames[] = {
     { "md5"_s, EVP_md5 },
     { "md5-sha1"_s, EVP_md5_sha1 },
     { "md5WithRSAEncryption"_s, EVP_md5 },
+#ifndef BUN_EXTERNAL_BORINGSSL
     { "ripemd"_s, EVP_ripemd160 },
     { "ripemd-160"_s, EVP_ripemd160 },
     { "ripemd160"_s, EVP_ripemd160 },
     { "ripemd160WithRSA"_s, EVP_ripemd160 },
     { "rmd160"_s, EVP_ripemd160 },
+#endif
     { "sha-1"_s, EVP_sha1 },
     { "sha-224"_s, EVP_sha224 },
     { "sha-256"_s, EVP_sha256 },
     { "sha-384"_s, EVP_sha384 },
     { "sha-512"_s, EVP_sha512 },
+#ifndef BUN_EXTERNAL_BORINGSSL
     { "sha-512/224"_s, EVP_sha512_224 },
+#endif
     { "sha-512/256"_s, EVP_sha512_256 },
     { "sha1"_s, EVP_sha1 },
     { "sha1WithRSAEncryption"_s, EVP_sha1 },
@@ -1667,21 +1679,27 @@ static constexpr DigestName digestNames[] = {
     { "sha2-256"_s, EVP_sha256 },
     { "sha2-384"_s, EVP_sha384 },
     { "sha2-512"_s, EVP_sha512 },
+#ifndef BUN_EXTERNAL_BORINGSSL
     { "sha2-512/224"_s, EVP_sha512_224 },
+#endif
     { "sha2-512/256"_s, EVP_sha512_256 },
     { "sha224"_s, EVP_sha224 },
     { "sha224WithRSAEncryption"_s, EVP_sha224 },
     { "sha256"_s, EVP_sha256 },
     { "sha256WithRSAEncryption"_s, EVP_sha256 },
+#ifndef BUN_EXTERNAL_BORINGSSL
     { "sha3-224"_s, EVP_sha3_224 },
+#endif
     { "sha3-256"_s, EVP_sha3_256 },
     { "sha3-384"_s, EVP_sha3_384 },
     { "sha3-512"_s, EVP_sha3_512 },
     { "sha384"_s, EVP_sha384 },
     { "sha384WithRSAEncryption"_s, EVP_sha384 },
     { "sha512"_s, EVP_sha512 },
+#ifndef BUN_EXTERNAL_BORINGSSL
     { "sha512-224"_s, EVP_sha512_224 },
     { "sha512-224WithRSAEncryption"_s, EVP_sha512_224 },
+#endif
     { "sha512-256"_s, EVP_sha512_256 },
     { "sha512-256WithRSAEncryption"_s, EVP_sha512_256 },
     { "sha512WithRSAEncryption"_s, EVP_sha512 },
@@ -1712,9 +1730,13 @@ static const EVP_MD* findDigestByName(const WTF::StringView name)
     // (not supported by node)
     static constexpr DigestName otherNames[] = {
         { "blake2b256"_s, EVP_blake2b256 },
+#ifndef BUN_EXTERNAL_BORINGSSL
         { "sha-512224"_s, EVP_sha512_224 },
+#endif
         { "sha-512256"_s, EVP_sha512_256 },
+#ifndef BUN_EXTERNAL_BORINGSSL
         { "sha-512_224"_s, EVP_sha512_224 },
+#endif
         { "sha-512_256"_s, EVP_sha512_256 },
         { "sha128"_s, EVP_sha1 },
     };

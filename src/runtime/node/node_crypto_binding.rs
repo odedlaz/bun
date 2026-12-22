@@ -689,6 +689,26 @@ impl Scrypt {
         Ok(ctx)
     }
 
+    // Upstream has no validation-only entry point. Check the bounds from
+    // crypto/evp/scrypt.cc synchronously, without running the expensive KDF
+    // on the JS thread. n, r and p are u32 and maxmem is already defaulted.
+    #[cfg(bun_external_boringssl)]
+    fn check_scrypt_params(&self, global: &JSGlobalObject) -> JsResult<()> {
+        let (n, r, p) = (u64::from(self.n), u64::from(self.r), u64::from(self.p));
+        if n < 2
+            || !n.is_power_of_two()
+            || r == 0
+            || p == 0
+            || r * p >= 1 << 30
+            || (r == 1 && n >= 1 << 16)
+            || n + p + 1 > self.maxmem / (128 * r)
+        {
+            return Err(global.throw_invalid_scrypt_params());
+        }
+        Ok(())
+    }
+
+    #[cfg(not(bun_external_boringssl))]
     fn check_scrypt_params(&self, global: &JSGlobalObject) -> JsResult<()> {
         let n = self.n;
         let r = self.r;

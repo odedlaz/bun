@@ -43,6 +43,19 @@ using us_ssl_ctx_ptr = us_unique_ptr<SSL_CTX, SSL_CTX_free>;
 inline void us_x509_stack_free(STACK_OF(X509) *certs) { sk_X509_pop_free(certs, X509_free); }
 using us_x509_stack_ptr = us_unique_ptr<STACK_OF(X509), us_x509_stack_free>;
 
+#ifdef BUN_EXTERNAL_BORINGSSL
+// Google BoringSSL has no lazy trust store. Keep Bun's existing C ABI for
+// the Rust system certificate loader, and parse eagerly in root_certs.cpp.
+struct X509_LAZY_CERT_SET;
+extern "C" X509_LAZY_CERT_SET *X509_LAZY_CERT_SET_new(CRYPTO_BUFFER *const *certs, size_t count);
+extern "C" int X509_LAZY_CERT_SET_can_index(const uint8_t *der, size_t len);
+void X509_LAZY_CERT_SET_free(X509_LAZY_CERT_SET *set);
+size_t X509_LAZY_CERT_SET_num(const X509_LAZY_CERT_SET *set);
+const CRYPTO_BUFFER *X509_LAZY_CERT_SET_get0_der(const X509_LAZY_CERT_SET *set, size_t i);
+int X509_LAZY_CERT_SET_get0_subject(const X509_LAZY_CERT_SET *set, size_t i, const uint8_t **out, size_t *len);
+int X509_STORE_add_lazy_cert_set(X509_STORE *store, X509_LAZY_CERT_SET *set);
+#endif
+
 STACK_OF(X509) *us_get_root_extra_cert_instances();
 X509_LAZY_CERT_SET *us_get_bundled_root_cert_set();
 

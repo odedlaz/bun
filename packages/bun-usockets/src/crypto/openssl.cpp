@@ -1473,7 +1473,9 @@ SSL_CTX *us_ssl_ctx_build_raw(struct us_bun_socket_context_options_t options,
   /* An expired CA in a trust source (the OS store caches stale intermediates; a bundled root can outlive its notAfter in
    * an old binary; a user bundle can carry both generations) is treated as absent rather than left to shadow the
    * currently-valid certificate for the same issuer. */
+#ifdef X509_V_FLAG_IGNORE_EXPIRED_TRUST_ANCHORS
   X509_VERIFY_PARAM_set_flags(SSL_CTX_get0_param(ssl_context.get()), X509_V_FLAG_IGNORE_EXPIRED_TRUST_ANCHORS);
+#endif
   /* Register the live-count free_func first thing so every exit balances.
    * The packed reneg policy reuses the same slot. */
   SSL_CTX_set_ex_data(ssl_context.get(), us_ssl_ctx_ex_idx(), NULL);
@@ -3716,7 +3718,11 @@ void us_ssl_on_alpn_offer(SSL *ssl) {
   SSL_CTX_set_select_certificate_cb(SSL_get_SSL_CTX(ssl), us_select_cert_cb);
 }
 
+#ifdef BUN_EXTERNAL_BORINGSSL
+static_assert(PSK_MAX_IDENTITY_LEN == 128 && PSK_MAX_PSK_LEN == 256);
+#else
 static_assert(PSK_MAX_IDENTITY_LEN == 256 && PSK_MAX_PSK_LEN == 512, "Mismatching limits in src/js/internal/tls.ts");
+#endif
 
 static unsigned int us_psk_ask(SSL *ssl, const char *peer_name, char *identity, unsigned int identity_size,
                                uint8_t *psk, unsigned int psk_size) {
