@@ -1339,6 +1339,18 @@ static int us_x509_store_ctx_common_name_error(X509_STORE_CTX *ctx) {
  * which says whether to go on. Without one, as in quic.cpp and node:quic, this returns 0 as it would. */
 static int us_x509_verify_chain(X509_STORE_CTX *ctx) {
   int ok = X509_verify_cert(ctx);
+#ifdef BUN_GOOGLE_BORINGSSL
+  // Match the fork's check_lone_untrusted_leaf diagnostic after a callback
+  // has continued verification. Never change whether the chain was accepted.
+  if (ok && X509_STORE_CTX_get_error(ctx) == X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY &&
+      sk_X509_num(X509_STORE_CTX_get0_chain(ctx)) == 1 &&
+      !(X509_VERIFY_PARAM_get_flags(X509_STORE_CTX_get0_param(ctx)) & X509_V_FLAG_PARTIAL_CHAIN)) {
+    X509 *leaf = X509_STORE_CTX_get0_cert(ctx);
+    if (X509_check_issued(leaf, leaf) != X509_V_OK) {
+      X509_STORE_CTX_set_error(ctx, X509_V_ERR_UNABLE_TO_VERIFY_LEAF_SIGNATURE);
+    }
+  }
+#endif
   int error = us_x509_store_ctx_blocked_key_error(ctx);
   if (error == X509_V_OK && ok) error = us_x509_store_ctx_common_name_error(ctx);
   if (error == X509_V_OK) return ok;
