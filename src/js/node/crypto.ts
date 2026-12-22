@@ -76,7 +76,6 @@ const {
   randomFill,
   secureHeapUsed,
   getFips,
-  setFips,
   setEngine,
   scrypt,
   scryptSync,
@@ -521,6 +520,7 @@ function checkArgon2(
   algorithm: "argon2d" | "argon2i" | "argon2id",
   parameters: Argon2Parameters | CheckedArgon2Parameters,
 ): CheckedArgon2Parameters {
+  if (getFips()) throw $ERR_CRYPTO_UNSUPPORTED_OPERATION("Argon2 is unavailable in FIPS mode");
   validateString(algorithm, "algorithm");
   validateOneOf(algorithm, "algorithm", ["argon2d", "argon2i", "argon2id"]);
   const type = kArgon2Types[algorithm];
@@ -611,6 +611,10 @@ crypto_exports.generatePrimeSync = generatePrimeSync;
 
 crypto_exports.secureHeapUsed = secureHeapUsed;
 crypto_exports.setEngine = setEngine;
+function setFips(enabled: boolean | number) {
+  if (!!enabled !== !!getFips()) throw $ERR_CRYPTO_UNSUPPORTED_OPERATION("BoringSSL FIPS mode is fixed at build time");
+}
+
 crypto_exports.getFips = getFips;
 crypto_exports.setFips = setFips;
 Object.defineProperty(crypto_exports, "fips", {

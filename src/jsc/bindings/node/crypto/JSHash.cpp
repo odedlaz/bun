@@ -356,7 +356,7 @@ JSC_DEFINE_HOST_FUNCTION(jsOneShotDigest, (JSC::JSGlobalObject * lexicalGlobalOb
     };
 
     const EVP_MD* md = ncrypto::getDigestByName(algorithm);
-    auto zigHasher = md ? nullptr : ExternZigHash::getByName(algorithm);
+    auto zigHasher = md || ncrypto::isFipsEnabled() ? nullptr : ExternZigHash::getByName(algorithm);
     if (!md && !zigHasher) [[unlikely]] {
         return throwError(tryMakeString("Digest method "_s, algorithm, " is not supported"_s));
     }
@@ -475,7 +475,7 @@ JSC_DEFINE_HOST_FUNCTION(constructHash, (JSC::JSGlobalObject * globalObject, JSC
         RETURN_IF_EXCEPTION(scope, {});
 
         md = ncrypto::getDigestByName(algorithm);
-        if (!md) {
+        if (!md && !ncrypto::isFipsEnabled()) {
             zigHasher = ExternZigHash::getByName(algorithm);
         }
     }

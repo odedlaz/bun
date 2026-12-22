@@ -168,7 +168,6 @@ export const crypto = b.namespace({
   },
   secureHeapUsed: {},
   getFips: { returns: b.i32 },
-  setFips: { length: 1 },
   setEngine: { length: 2, capability: "heap", throws: true },
   scrypt: [
     {

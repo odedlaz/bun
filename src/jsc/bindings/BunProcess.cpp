@@ -15,6 +15,7 @@
 // Include the CMake-generated dependency versions header
 #include "bun_dependency_versions.h"
 #include <node_version.h>
+#include <openssl/crypto.h>
 #include <node/zlib.h>
 #include <wtf/Scope.h>
 #include <JavaScriptCore/AOTBuiltinModules.h>
@@ -4777,7 +4778,7 @@ inline JSValue processBindingConfig(Zig::GlobalObject* globalObject, JSC::VM& vm
     putDirectNamed(vm, config, "isDebugBuild"_s, jsBoolean(false));
 #endif
     putDirectNamed(vm, config, "hasOpenSSL"_s, jsBoolean(true));
-    putDirectNamed(vm, config, "fipsMode"_s, jsBoolean(true));
+    putDirectNamed(vm, config, "fipsMode"_s, jsBoolean(FIPS_mode() == 1));
     putDirectNamed(vm, config, "hasIntl"_s, jsBoolean(true));
     putDirectNamed(vm, config, "hasTracing"_s, jsBoolean(true));
     putDirectNamed(vm, config, "hasNodeOptions"_s, jsBoolean(true));

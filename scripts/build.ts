@@ -481,6 +481,7 @@ const configFlags: { [K in keyof Required<PartialConfig>]: ConfigFlagKind<NonNul
   buildkite: "boolean",
   webkit: "string",
   boringsslRoot: "string",
+  requireBoringsslFips: "boolean",
   localDeps: "string",
   packageManager: "string",
   buildDir: "string",
@@ -683,6 +684,7 @@ Options:
                                   executeOnlyStart,
                                   webkit (prebuilt|local),
                                   boringssl-root (external Linux x64 installation),
+                                  require-boringssl-fips (refuse startup without a FIPS module),
                                   local-deps (name=path[,name=path] — build a
                                   vendored dep from a local checkout),
                                   package-manager (bun|npm, installs the

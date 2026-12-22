@@ -671,6 +671,14 @@ impl Scrypt {
         const N_DEFAULT: u32 = 16384;
         const R_DEFAULT: u32 = 8;
         const P_DEFAULT: u32 = 1;
+        if get_fips() == 1 {
+            return Err(global
+                .err(
+                    ErrorCode::CRYPTO_UNSUPPORTED_OPERATION,
+                    format_args!("scrypt is unavailable in FIPS mode"),
+                )
+                .throw());
+        }
         const MAXMEM_DEFAULT: u64 = 33554432;
 
         let or_default = |value: Option<u32>, default| value.filter(|&n| n != 0).unwrap_or(default);
@@ -949,10 +957,8 @@ pub(crate) fn pbkdf2_sync(
 pub(crate) fn secure_heap_used() {}
 
 pub(crate) fn get_fips() -> i32 {
-    0
+    boringssl::c::FIPS_mode()
 }
-
-pub(crate) fn set_fips() {}
 
 pub(crate) fn set_engine<'a>(heap: &JsHeap<'a>) -> bindgen::Result<'a, ()> {
     Err(heap.error_with_code(

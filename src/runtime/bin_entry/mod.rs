@@ -162,6 +162,13 @@ pub(crate) unsafe extern "C" fn main(argc: c_int, argv: *const CStrRef<'static>)
     //    for the entire process.
     unsafe { bun_core::init_argv(argc, argv) };
 
+    // BoringSSL determines its mode at build time. Check the actual linked
+    // module before running any user code, including standalone executables.
+    if bun_core::build_options::REQUIRE_BORINGSSL_FIPS && bun_boringssl_sys::FIPS_mode() != 1 {
+        eprintln!("Bun requires a FIPS build of BoringSSL");
+        return 1;
+    }
+
     // Everything below calls into simdutf, including the crash handler.
     if !bun_simdutf_sys::simdutf::has_any_implementation() {
         unsafe extern "C" {

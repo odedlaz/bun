@@ -1709,16 +1709,41 @@ static constexpr DigestName digestNames[] = {
 
 std::span<const DigestName> getDigestNames()
 {
+#ifdef BUN_EXTERNAL_BORINGSSL
+    if (isFipsEnabled()) {
+        // Restrict node:crypto to the module's SHA-2 and SHA-3 digests. Filter
+        // by implementation so aliases cannot bypass the list.
+        static const auto filtered = [] {
+            struct {
+                std::array<DigestName, std::size(digestNames)> names;
+                size_t count = 0;
+            } result {};
+            for (const auto& entry : digestNames) {
+                auto fn = entry.digest;
+                if (fn == EVP_sha224 || fn == EVP_sha256 || fn == EVP_sha384 || fn == EVP_sha512
+                    || fn == EVP_sha512_256 || fn == EVP_sha3_256 || fn == EVP_sha3_384 || fn == EVP_sha3_512)
+                    result.names[result.count++] = entry;
+            }
+            return result;
+        }();
+        return std::span(filtered.names).first(filtered.count);
+    }
+#endif
     return digestNames;
 }
 
 static const EVP_MD* findDigestByName(const WTF::StringView name)
 {
-    for (const auto& [candidate, digest] : digestNames) {
+    for (const auto& [candidate, digest] : getDigestNames()) {
         if (WTF::equalIgnoringASCIICase(name, candidate)) {
             return digest();
         }
     }
+
+#ifdef BUN_EXTERNAL_BORINGSSL
+    if (isFipsEnabled())
+        return nullptr;
+#endif
 
     // Historically, "dss1" and "DSS1" were DSA aliases for SHA-1
     // exposed through the public API.

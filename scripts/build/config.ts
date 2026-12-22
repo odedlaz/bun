@@ -287,6 +287,7 @@ export interface Config {
   // ─── Dependency modes ───
   webkit: WebKitMode;
   boringsslRoot: string | undefined;
+  requireBoringsslFips: boolean;
   /**
    * Deps built from a local checkout instead of the pinned tarball, keyed by
    * dep name → absolute source dir. Set via `--local-deps=name=path[,...]`;
@@ -505,6 +506,7 @@ export interface PartialConfig {
   buildkite?: boolean;
   webkit?: WebKitMode;
   boringsslRoot?: string;
+  requireBoringsslFips?: boolean;
   /**
    * `name=path[,name=path...]` — build these deps from a local checkout
    * (e.g. `tinycc=~/code/tinycc`). `~` expands to $HOME; relative paths
@@ -1203,6 +1205,8 @@ export function resolveConfig(partial: PartialConfig, toolchain: Toolchain): Con
 
   const localDeps = parseLocalDeps(partial.localDeps, cwd);
   const boringsslRoot = partial.boringsslRoot === undefined ? undefined : expandLocalPath(partial.boringsslRoot, cwd);
+  const requireBoringsslFips = partial.requireBoringsslFips ?? false;
+  assert(!requireBoringsslFips || boringsslRoot, "--require-boringssl-fips requires --boringssl-root");
   if (boringsslRoot !== undefined) {
     assert(linux && x64 && abi === "gnu", "--boringssl-root requires Linux x64 glibc");
     assert(localDeps.boringssl === undefined, "--boringssl-root conflicts with --local-deps=boringssl");
@@ -1568,6 +1572,7 @@ export function resolveConfig(partial: PartialConfig, toolchain: Toolchain): Con
     buildkite,
     webkit,
     boringsslRoot,
+    requireBoringsslFips,
     localDeps,
     packageManager,
     cwd,

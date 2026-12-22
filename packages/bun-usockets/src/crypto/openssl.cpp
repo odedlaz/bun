@@ -1684,6 +1684,11 @@ SSL_CTX *us_ssl_ctx_build_raw(struct us_bun_socket_context_options_t options,
     }
   }
 
+#ifdef BUN_EXTERNAL_BORINGSSL
+  // Apply after the connection defaults, which also set groups and signature algorithms.
+  if (FIPS_mode() && !SSL_CTX_set_compliance_policy(ssl_context.get(), ssl_compliance_policy_fips_202205)) return NULL;
+#endif
+
   /* Surface resumable sessions through the new-session callback the way Node
    * does: for TLS 1.3 the resumable session only exists once the peer's
    * NewSessionTicket arrives, and BoringSSL only exposes it here. NO_INTERNAL

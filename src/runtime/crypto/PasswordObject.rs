@@ -56,6 +56,7 @@ impl AlgorithmValue {
         heap: &JsHeap<'a>,
         algorithm: PasswordHashAlgorithm<'a>,
     ) -> bindgen::Result<'a, AlgorithmValue> {
+        check_password_support(heap)?;
         match algorithm {
             PasswordHashAlgorithm::Unspecified => Ok(AlgorithmValue::DEFAULT),
             PasswordHashAlgorithm::Label(label) => {
@@ -516,6 +517,16 @@ fn schedule<Op: PasswordOp>(cx: &bun_jsc::JsThread<'_>, password: Sensitive, op:
     promise_value
 }
 
+fn check_password_support<'a>(heap: &JsHeap<'a>) -> bindgen::Result<'a, ()> {
+    if bun_boringssl_sys::FIPS_mode() == 1 {
+        return Err(heap.error_with_code(
+            bun_jsc::ErrorCode::CRYPTO_UNSUPPORTED_OPERATION,
+            format_args!("Bun.password is unavailable in FIPS mode"),
+        ));
+    }
+    Ok(())
+}
+
 const EMPTY_PASSWORD: &str = "password must not be empty";
 
 pub(crate) fn hash<'a>(
@@ -549,6 +560,7 @@ fn verify_algorithm<'a>(
     heap: &JsHeap<'a>,
     label: Option<&[u8]>,
 ) -> bindgen::Result<'a, Option<Algorithm>> {
+    check_password_support(heap)?;
     label
         .map(|label| Algorithm::from_label(heap, "verify", label))
         .transpose()

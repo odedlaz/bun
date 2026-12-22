@@ -106,6 +106,11 @@ describe("external BoringSSL", () => {
     expect(boringssl.source(linux({})).kind).toBe("github-archive");
   });
 
+  test("requiring a FIPS module requires an explicit external installation", () => {
+    expect(() => linux({ requireBoringsslFips: true })).toThrow("--require-boringssl-fips requires --boringssl-root");
+    expect(linux({}).requireBoringsslFips).toBe(false);
+  });
+
   test("never falls back to the bundled library for a missing installation", () => {
     using dir = tempDir("boringssl-missing", {});
     expect(() => boringssl.build(linux({ boringsslRoot: String(dir) }))).toThrow("include/openssl/ssl.h");
