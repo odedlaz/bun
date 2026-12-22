@@ -163,6 +163,33 @@ $ build/debug/bun-debug --version
 x.y.z_debug
 ```
 
+### Testing an external BoringSSL build on Linux x64
+
+By default Bun builds its pinned BoringSSL fork. To test Google BoringSSL on Linux x64 with glibc, supply a directory containing matching headers in `include/openssl` and static archives in `lib`. Bun and lsquic use the same headers. Bun skips its fork patches and reports `process.versions.boringssl` as `"external"`. Record the exact library revision separately. BoringSSL does not guarantee compatibility across revisions.
+
+This example uses the upstream revision behind Bun's current fork. Run it from the Bun checkout with Clang, Go, CMake and Ninja available. See [Google's FIPS build instructions](https://github.com/google/boringssl/blob/148a7b1f361dcf6708e9eb3b7c2134d0c5633e3e/crypto/fipsmodule/FIPS.md) for the module build requirements.
+
+```bash
+work=$(mktemp -d)
+git clone https://github.com/google/boringssl.git "$work/src"
+git -C "$work/src" checkout --detach 148a7b1f361dcf6708e9eb3b7c2134d0c5633e3e
+CC=clang CXX=clang++ cmake -S "$work/src" -B "$work/build" -GNinja -DFIPS=1 -DCMAKE_BUILD_TYPE=Release
+ninja -C "$work/build" ssl crypto decrepit
+mkdir -p "$work/prefix/lib"
+cp -R "$work/src/include" "$work/prefix/"
+cp "$work/build"/lib{ssl,crypto,decrepit}.a "$work/prefix/lib/"
+bun scripts/build.ts --profile=debug-no-asan --build-dir=build/external \
+  --boringssl-root="$work/prefix" --require-boringssl-fips=true
+build/external/bun-debug -e 'console.log(process.versions.boringssl, require("node:crypto").getFips())'
+build/external/bun-debug test test/js/node/crypto/boringssl-mode.test.ts test/js/node/tls/fetch-tls-cert.test.ts
+```
+
+Expect `external 1`. To test a regular external build, omit both `-DFIPS=1` and `--require-boringssl-fips=true` and use fresh build directories. Expect `external 0`. Keeping the requirement with a regular library must stop Bun before JavaScript runs.
+
+The requirement checks the linked library's `FIPS_mode()` at startup. `crypto.getFips()` reports that same value. `crypto.setFips()` cannot switch modes. External builds parse trust anchors eagerly and lack some fork-specific digests and TLS extensions. In FIPS mode the public hash APIs allow a subset of SHA-2 and SHA-3, scrypt and Argon2 are unavailable, and `Bun.password` is disabled. Socket contexts use Google's May 2022 TLS policy and reject custom cipher and curve lists.
+
+This is experimental integration support. The example uses Google's update stream. The mode check does not verify a certificate, the operating environment, or the approved use of every cryptographic service. Web Crypto, QUIC, database authentication and native add-ons need separate evaluation before deployment.
+
 ## VSCode
 
 VSCode is the recommended IDE for working on Bun, as it has been configured. Once opening, you can run `Extensions: Show Recommended Extensions` to install the recommended extensions for Rust and C++. rust-analyzer will pick up the workspace `Cargo.toml` automatically; the pinned toolchain in `rust-toolchain.toml` is used for analysis so diagnostics match the build.

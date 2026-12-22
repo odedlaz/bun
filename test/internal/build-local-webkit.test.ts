@@ -1,4 +1,5 @@
 /**
+ * Configure-time coverage for external BoringSSL and local WebKit builds.
  * `--webkit=local` (scripts/build/deps/webkit.ts): a WebKit checkout compiled in bun's own graph, described from
  * the checkout's own file lists. CI links the prebuilt WebKit, so nothing else exercises this. Configure-time only: no
  * compiler runs, and the "checkout" is a few files with the shape of WebKit's.
@@ -93,9 +94,11 @@ describe("external BoringSSL", () => {
       "lib/libdecrepit.a": "",
     });
     const root = String(dir);
-    const cfg = linux({ boringsslRoot: root });
+    const cfg = linux({ boringsslRoot: root, requireBoringsslFips: true });
     const n = new Graph({ buildDir: cfg.buildDir });
     registerAllRules(n, cfg);
+    generateBuildOptionsRs(n, cfg);
+    expect(n.files.get(join(cfg.codegenDir, "build_options.rs"))).toContain("REQUIRE_BORINGSSL_FIPS: bool = true");
     const result = resolveDep(n, cfg, boringssl, new Map())!;
     expect(result.objects).toEqual([]);
     expect(result.libs).toEqual(["ssl", "decrepit", "crypto"].map(name => join(root, "lib", `lib${name}.a`)));
@@ -111,9 +114,19 @@ describe("external BoringSSL", () => {
     expect(linux({}).requireBoringsslFips).toBe(false);
   });
 
+  test("rejects incompatible targets and competing BoringSSL sources", () => {
+    const boringsslRoot = "/fake/external";
+    expect(() => linux({ boringsslRoot, arch: "arm64" })).toThrow("Linux x64 glibc");
+    expect(() => linux({ boringsslRoot, localDeps: "boringssl=/fake/fork" })).toThrow("conflicts");
+  });
+
   test("never falls back to the bundled library for a missing installation", () => {
     using dir = tempDir("boringssl-missing", {});
-    expect(() => boringssl.build(linux({ boringsslRoot: String(dir) }))).toThrow("include/openssl/ssl.h");
+    const cfg = linux({ boringsslRoot: String(dir) });
+    expect(() => boringssl.build(cfg)).toThrow(join("include", "openssl", "ssl.h"));
+    mkdirSync(join(String(dir), "include", "openssl"), { recursive: true });
+    writeFileSync(join(String(dir), "include", "openssl", "ssl.h"), "");
+    expect(() => boringssl.build(cfg)).toThrow("libssl.a");
   });
 });
 
