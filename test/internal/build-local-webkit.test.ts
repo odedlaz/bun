@@ -124,6 +124,15 @@ describe("external BoringSSL", () => {
     },
   );
 
+  test("only opts into the Google API on Linux x64 glibc", () => {
+    const localDeps = "boringssl:prebuilt=/fake/external";
+    const google = linux({ localDeps, boringsslApi: "google" });
+    expect(boringssl.provides(google).defines).toContain("BUN_GOOGLE_BORINGSSL");
+    expect(boringssl.provides(linux({ localDeps })).defines).not.toContain("BUN_GOOGLE_BORINGSSL");
+    expect(() => linux({ boringsslApi: "google" })).toThrow("requires --local-deps=boringssl:prebuilt");
+    expect(() => linux({ localDeps, boringsslApi: "google", arch: "aarch64" })).toThrow("Linux x64 glibc");
+  });
+
   test("rejects hardenedMalloc and competing sources", () => {
     const localDeps = "boringssl:prebuilt=/fake/external";
     expect(() => linux({ localDeps, hardenedMalloc: true })).toThrow("hardenedMalloc");

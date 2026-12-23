@@ -8,6 +8,7 @@
 #include "JavaScriptCore/ObjectConstructor.h"
 #include "headers-handwritten.h"
 #include <openssl/evp.h>
+#include <openssl/ssl.h>
 #include <openssl/mem.h>
 #include <openssl/x509.h>
 #include <openssl/pem.h>
@@ -39,6 +40,9 @@
 using namespace JSC;
 
 namespace Bun {
+
+JSValue maxPskBytes(Zig::GlobalObject*) { return jsNumber(PSK_MAX_PSK_LEN); }
+JSValue maxPskIdentityBytes(Zig::GlobalObject*) { return jsNumber(PSK_MAX_IDENTITY_LEN); }
 
 extern "C" void Bun__NodeCryptoJob__schedule(JSGlobalObject*, NodeCryptoJob*, EncodedJSValue callback);
 void NodeCryptoJob::schedule(JSGlobalObject* globalObject, JSValue callback, std::unique_ptr<NodeCryptoJob>&& job)

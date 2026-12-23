@@ -55,7 +55,7 @@ function computeVersions(cfg: Config): [string, string][] {
     if (dep.name === "WebKit") {
       versions.push([dep.versionMacro, webkitVersionName(cfg.webkitVersion)]);
     } else if (dep.name === "boringssl" && cfg.prebuiltBoringSSL) {
-      versions.push([dep.versionMacro, "external"]);
+      versions.push([dep.versionMacro, cfg.boringsslApi === "google" ? "google" : "external"]);
     } else if (id !== undefined) {
       versions.push([dep.versionMacro, id]);
     }

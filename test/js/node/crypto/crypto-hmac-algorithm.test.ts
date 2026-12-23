@@ -6,7 +6,7 @@ test("createHmac works with various algorithm names", () => {
   const key = "secret-key";
   const input = "hello world";
 
-  const algorithms = [
+  const names = [
     "sha1",
     "sha-256",
     "sHA-256",
@@ -18,7 +18,7 @@ test("createHmac works with various algorithm names", () => {
     ...Bun.CryptoHasher.algorithms,
   ];
 
-  const toRemove = [
+  const unsupported = new Set([
     "blake2b256",
     "blake2b512",
     "blake2s256",
@@ -31,11 +31,10 @@ test("createHmac works with various algorithm names", () => {
     "sha3-512",
     "shake128",
     "shake256",
-  ];
-  for (const algo of toRemove) {
-    algorithms.splice(algorithms.indexOf(algo), 1);
-  }
+  ]);
+  const algorithms = names.filter(name => !unsupported.has(name));
 
+  expect(algorithms).toContain("sha384");
   for (const algo of algorithms) {
     // Both ways of creating HMAC should work
     const hmac1 = crypto.createHmac(algo, key);
@@ -46,6 +45,15 @@ test("createHmac works with various algorithm names", () => {
 
     expect(hmac1.digest("hex")).toBe(hmac2.digest("hex"));
   }
+});
+
+test.if(process.versions.boringssl === "google")("SHA3-224 has a hash fallback but no HMAC", () => {
+  const expected = "dfb7f18c77e928bb56faeb2da27291bd790bc1045cde45f3210bb6c5";
+  expect(crypto.createHash("sha3-224").update("hello world").digest("hex")).toBe(expected);
+  expect(Bun.CryptoHasher.hash("sha3-224", "hello world", "hex")).toBe(expected);
+  expect(() => new Bun.CryptoHasher("sha3-224", "key")).toThrow();
+  expect(() => crypto.createHmac("sha3-224", "key")).toThrow();
+  expect(crypto.getHashes()).not.toContain("sha3-224");
 });
 
 test("createHmac throws on invalid algorithm", () => {

@@ -214,22 +214,21 @@ pub mod evp {
 
     impl Algorithm {
         pub fn md(self) -> Option<&'static ffi::EVP_MD> {
-            // BoringSSL EVP_* md getters are `safe fn` returning a static const
-            // singleton (never NULL for the ones listed here).
+            // Only the four digest getters added by the fork can return None.
             match self {
                 Algorithm::Blake2b256 => Some(ffi::EVP_blake2b256()),
-                Algorithm::Blake2b512 => Some(ffi::EVP_blake2b512()),
+                Algorithm::Blake2b512 => ffi::EVP_blake2b512(),
                 Algorithm::Md4 => Some(ffi::EVP_md4()),
                 Algorithm::Md5 => Some(ffi::EVP_md5()),
-                Algorithm::Ripemd160 => Some(ffi::EVP_ripemd160()),
+                Algorithm::Ripemd160 => ffi::EVP_ripemd160(),
                 Algorithm::Sha1 => Some(ffi::EVP_sha1()),
                 Algorithm::Sha224 => Some(ffi::EVP_sha224()),
                 Algorithm::Sha256 => Some(ffi::EVP_sha256()),
                 Algorithm::Sha384 => Some(ffi::EVP_sha384()),
                 Algorithm::Sha512 => Some(ffi::EVP_sha512()),
-                Algorithm::Sha512_224 => Some(ffi::EVP_sha512_224()),
+                Algorithm::Sha512_224 => ffi::EVP_sha512_224(),
                 Algorithm::Sha512_256 => Some(ffi::EVP_sha512_256()),
-                Algorithm::Sha3_224 => Some(ffi::EVP_sha3_224()),
+                Algorithm::Sha3_224 => ffi::EVP_sha3_224(),
                 Algorithm::Sha3_256 => Some(ffi::EVP_sha3_256()),
                 Algorithm::Sha3_384 => Some(ffi::EVP_sha3_384()),
                 Algorithm::Sha3_512 => Some(ffi::EVP_sha3_512()),

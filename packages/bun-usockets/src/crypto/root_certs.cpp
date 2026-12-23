@@ -10,6 +10,36 @@
 #include <vector>
 #include "./default_ciphers.h"
 
+#ifdef BUN_GOOGLE_BORINGSSL
+// Rust calls both entry points. Validate with the same parser used for loading.
+extern "C" int X509_LAZY_CERT_SET_can_index(const uint8_t *der, size_t len) {
+  us_unique_ptr<CRYPTO_BUFFER, CRYPTO_BUFFER_free> buf{CRYPTO_BUFFER_new(der, len, nullptr)};
+  us_unique_ptr<X509, X509_free> cert{buf ? X509_parse_from_buffer(buf.get()) : nullptr};
+  if (!cert) ERR_clear_error();
+  return cert != nullptr;
+}
+
+template <typename Buffer> static X509_LAZY_CERT_SET *us_parse_roots(size_t count, Buffer buffer) {
+  auto set = std::make_unique<X509_LAZY_CERT_SET>(count);
+  for (size_t i = 0; i < count; i++) {
+    auto &entry = (*set)[i];
+    entry.der.reset(buffer(i));
+    if (!entry.der) return nullptr;
+    entry.cert.reset(X509_parse_from_buffer(entry.der.get()));
+    if (!entry.cert) return nullptr;
+  }
+  return set.release();
+}
+
+extern "C" X509_LAZY_CERT_SET *X509_LAZY_CERT_SET_new(CRYPTO_BUFFER *const *certs, size_t count) {
+  return us_parse_roots(count, [&](size_t i) { return CRYPTO_BUFFER_dup_ref(certs[i]); });
+}
+
+static X509_LAZY_CERT_SET *X509_LAZY_CERT_SET_new_static(const uint8_t *const *certs, const size_t *lens, size_t count) {
+  return us_parse_roots(count, [&](size_t i) { return CRYPTO_BUFFER_new_from_static_data_unsafe(certs[i], lens[i], nullptr); });
+}
+#endif
+
 // System-specific includes for certificate loading
 #include "./root_certs_platform.h"
 #ifdef _WIN32
@@ -303,7 +333,9 @@ static X509_STORE *us_new_store_of_loaded_roots() {
   if (store == NULL) {
     return NULL;
   }
+#ifndef BUN_GOOGLE_BORINGSSL
   X509_STORE_set_flags(store.get(), X509_V_FLAG_IGNORE_EXPIRED_TRUST_ANCHORS);
+#endif
   us_default_ca_sources_t sources = Bun__defaultCASources();
 
   // https://github.com/nodejs/node/blob/v26.3.0/src/crypto/crypto_context.cc#L1099

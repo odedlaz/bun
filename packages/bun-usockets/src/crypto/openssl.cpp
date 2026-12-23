@@ -1339,6 +1339,18 @@ static int us_x509_store_ctx_common_name_error(X509_STORE_CTX *ctx) {
  * which says whether to go on. Without one, as in quic.cpp and node:quic, this returns 0 as it would. */
 static int us_x509_verify_chain(X509_STORE_CTX *ctx) {
   int ok = X509_verify_cert(ctx);
+#ifdef BUN_GOOGLE_BORINGSSL
+  // Match the fork's check_lone_untrusted_leaf diagnostic after a callback
+  // has continued verification. Never change whether the chain was accepted.
+  if (ok && X509_STORE_CTX_get_error(ctx) == X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY &&
+      sk_X509_num(X509_STORE_CTX_get0_chain(ctx)) == 1 &&
+      !(X509_VERIFY_PARAM_get_flags(X509_STORE_CTX_get0_param(ctx)) & X509_V_FLAG_PARTIAL_CHAIN)) {
+    X509 *leaf = X509_STORE_CTX_get0_cert(ctx);
+    if (X509_check_issued(leaf, leaf) != X509_V_OK) {
+      X509_STORE_CTX_set_error(ctx, X509_V_ERR_UNABLE_TO_VERIFY_LEAF_SIGNATURE);
+    }
+  }
+#endif
   int error = us_x509_store_ctx_blocked_key_error(ctx);
   if (error == X509_V_OK && ok) error = us_x509_store_ctx_common_name_error(ctx);
   if (error == X509_V_OK) return ok;
@@ -1473,7 +1485,9 @@ SSL_CTX *us_ssl_ctx_build_raw(struct us_bun_socket_context_options_t options,
   /* An expired CA in a trust source (the OS store caches stale intermediates; a bundled root can outlive its notAfter in
    * an old binary; a user bundle can carry both generations) is treated as absent rather than left to shadow the
    * currently-valid certificate for the same issuer. */
+#ifndef BUN_GOOGLE_BORINGSSL
   X509_VERIFY_PARAM_set_flags(SSL_CTX_get0_param(ssl_context.get()), X509_V_FLAG_IGNORE_EXPIRED_TRUST_ANCHORS);
+#endif
   /* Register the live-count free_func first thing so every exit balances.
    * The packed reneg policy reuses the same slot. */
   SSL_CTX_set_ex_data(ssl_context.get(), us_ssl_ctx_ex_idx(), NULL);
@@ -1505,6 +1519,15 @@ SSL_CTX *us_ssl_ctx_build_raw(struct us_bun_socket_context_options_t options,
 
   int several_identities = !options.cert_file_name && !options.key_file_name && options.cert && options.key &&
                            (options.cert_count > 1 || options.key_count > 1);
+#ifdef BUN_GOOGLE_BORINGSSL
+  // Additional credentials do not inherit signature restrictions in upstream BoringSSL.
+  // Even a context without sigalgs can be selected later by SNI or setKeyCert().
+  // Upstream also skips revocation checks on some trusted certificates.
+  if (several_identities || (options.crl && options.crl_count)) {
+    OPENSSL_PUT_ERROR(SSL, SSL_R_UNSUPPORTED_CERTIFICATE);
+    return NULL;
+  }
+#endif
   if (!several_identities) {
     if (options.cert_file_name) {
       if (SSL_CTX_use_certificate_chain_file(ssl_context.get(), options.cert_file_name) != 1) {
@@ -3715,8 +3738,6 @@ void us_ssl_on_alpn_offer(SSL *ssl) {
   /* Permanent on a possibly shared SSL_CTX, like us_ssl_on_server_name. */
   SSL_CTX_set_select_certificate_cb(SSL_get_SSL_CTX(ssl), us_select_cert_cb);
 }
-
-static_assert(PSK_MAX_IDENTITY_LEN == 256 && PSK_MAX_PSK_LEN == 512, "Mismatching limits in src/js/internal/tls.ts");
 
 static unsigned int us_psk_ask(SSL *ssl, const char *peer_name, char *identity, unsigned int identity_size,
                                uint8_t *psk, unsigned int psk_size) {

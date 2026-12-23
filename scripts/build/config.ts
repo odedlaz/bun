@@ -287,6 +287,7 @@ export interface Config {
   // ─── Dependency modes ───
   webkit: WebKitMode;
   prebuiltBoringSSL: boolean;
+  boringsslApi: "bun" | "google";
   /**
    * Deps built from a local checkout instead of the pinned tarball, keyed by
    * dep name → absolute source dir. Set via `--local-deps=name=path[,...]`;
@@ -504,6 +505,7 @@ export interface PartialConfig {
   ci?: boolean;
   buildkite?: boolean;
   webkit?: WebKitMode;
+  boringsslApi?: "bun" | "google";
   /**
    * `name=path[,name=path...]` — build these deps from a local checkout
    * (e.g. `tinycc=~/code/tinycc`). `~` expands to $HOME; relative paths
@@ -1202,6 +1204,12 @@ export function resolveConfig(partial: PartialConfig, toolchain: Toolchain): Con
 
   const localDeps = parseLocalDeps(partial.localDeps, cwd);
   const prebuiltBoringSSL = localDeps["boringssl:prebuilt"];
+  const boringsslApi = partial.boringsslApi ?? "bun";
+  assert(boringsslApi === "bun" || boringsslApi === "google", "--boringssl-api must be bun or google");
+  if (boringsslApi === "google") {
+    assert(prebuiltBoringSSL, "--boringssl-api=google requires --local-deps=boringssl:prebuilt=path");
+    assert(linux && x64 && abi === "gnu", "--boringssl-api=google requires Linux x64 glibc");
+  }
   if (prebuiltBoringSSL !== undefined) {
     assert(!hardenedMalloc, "boringssl:prebuilt cannot verify hardenedMalloc hooks");
     assert(localDeps.boringssl === undefined, "boringssl:prebuilt conflicts with boringssl");
@@ -1569,6 +1577,7 @@ export function resolveConfig(partial: PartialConfig, toolchain: Toolchain): Con
     buildkite,
     webkit,
     prebuiltBoringSSL: prebuiltBoringSSL !== undefined,
+    boringsslApi,
     localDeps,
     packageManager,
     cwd,
