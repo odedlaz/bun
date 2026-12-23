@@ -286,6 +286,7 @@ export interface Config {
 
   // ─── Dependency modes ───
   webkit: WebKitMode;
+  prebuiltBoringSSL: boolean;
   /**
    * Deps built from a local checkout instead of the pinned tarball, keyed by
    * dep name → absolute source dir. Set via `--local-deps=name=path[,...]`;
@@ -1200,6 +1201,13 @@ export function resolveConfig(partial: PartialConfig, toolchain: Toolchain): Con
   const vendorDir = resolve(cwd, "vendor");
 
   const localDeps = parseLocalDeps(partial.localDeps, cwd);
+  const prebuiltBoringSSL = localDeps["boringssl:prebuilt"];
+  if (prebuiltBoringSSL !== undefined) {
+    assert(!hardenedMalloc, "boringssl:prebuilt cannot verify hardenedMalloc hooks");
+    assert(localDeps.boringssl === undefined, "boringssl:prebuilt conflicts with boringssl");
+    localDeps.boringssl = prebuiltBoringSSL;
+    delete localDeps["boringssl:prebuilt"];
+  }
   const webkit = partial.webkit ?? (localDeps.WebKit !== undefined ? "local" : "prebuilt");
   if (webkit === "local") {
     localDeps.WebKit ??= expandLocalPath(process.env.BUN_WEBKIT_PATH || resolve(vendorDir, "WebKit"), cwd);
@@ -1560,6 +1568,7 @@ export function resolveConfig(partial: PartialConfig, toolchain: Toolchain): Con
     ci,
     buildkite,
     webkit,
+    prebuiltBoringSSL: prebuiltBoringSSL !== undefined,
     localDeps,
     packageManager,
     cwd,
